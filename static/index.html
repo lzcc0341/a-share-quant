@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A股量化交易系统</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0a0e17;--card:#111827;--border:#1e293b;--text:#e2e8f0;--dim:#64748b;--accent:#3b82f6;--cyan:#06b6d4;--green:#10b981;--red:#ef4444;--yellow:#f59e0b}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh;overflow:hidden}
+.sidebar{width:220px;background:var(--card);border-right:1px solid var(--border);padding:20px 0;flex-shrink:0;display:flex;flex-direction:column}
+.sidebar h1{font-size:18px;padding:0 20px 20px;border-bottom:1px solid var(--border);background:linear-gradient(135deg,var(--accent),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.nav-item{padding:12px 20px;cursor:pointer;transition:all .2s;display:flex;align-items:center;gap:10px;font-size:14px;color:var(--dim)}
+.nav-item:hover{background:rgba(59,130,246,.1);color:var(--text)}
+.nav-item.active{background:rgba(59,130,246,.15);color:var(--accent);border-right:3px solid var(--accent)}
+.main{flex:1;overflow-y:auto;padding:24px}
+.page{display:none}
+.page.active{display:block}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px}
+.card h2{font-size:16px;margin-bottom:16px;color:var(--cyan)}
+.row{display:flex;gap:16px;flex-wrap:wrap}
+.col{flex:1;min-width:280px}
+.stat-card{background:linear-gradient(135deg,rgba(59,130,246,.1),rgba(6,182,212,.05));border:1px solid var(--border);border-radius:10px;padding:16px;text-align:center}
+.stat-card .label{font-size:12px;color:var(--dim);margin-bottom:4px}
+.stat-card .value{font-size:24px;font-weight:700}
+.stat-card .value.green{color:var(--green)}
+.stat-card .value.red{color:var(--red)}
+input,select,button{background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:6px;font-size:14px;outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+button{background:var(--accent);border:none;cursor:pointer;font-weight:600;transition:all .2s}
+button:hover{opacity:.85}
+button.secondary{background:transparent;border:1px solid var(--border);color:var(--dim)}
+button.danger{background:var(--red)}
+.form-row{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.form-row label{font-size:13px;color:var(--dim);min-width:60px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:10px;color:var(--dim);border-bottom:1px solid var(--border);font-weight:500}
+td{padding:10px;border-bottom:1px solid rgba(30,41,59,.5)}
+tr:hover{background:rgba(59,130,246,.05)}
+.up{color:var(--red)}
+.down{color:var(--green)}
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+.tag.up{background:rgba(239,68,68,.15)}
+.tag.down{background:rgba(16,185,129,.15)}
+.loading{text-align:center;padding:40px;color:var(--dim)}
+.chart-box{width:100%;height:500px}
+.chart-sm{width:100%;height:300px}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{padding:6px 16px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--dim);border:1px solid var(--border);transition:all .2s}
+.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="sidebar">
+<h1>📊 A股量化系统</h1>
+<div class="nav-item active" data-page="overview">📊 市场总览</div>
+<div class="nav-item" data-page="screener">🔍 选股筛选</div>
+<div class="nav-item" data-page="kline">📈 K线图表</div>
+<div class="nav-item" data-page="backtest">🧪 策略回测</div>
+<div class="nav-item" data-page="watchlist">⭐ 自选股</div>
+</div>
+<div class="main">
+
+<!-- 市场总览 -->
+<div class="page active" id="page-overview">
+<div class="row" style="margin-bottom:16px">
+<div class="col"><div class="card"><h2>🔥 涨幅榜 TOP20</h2><div id="gainers-table" class="loading">加载中...</div></div></div>
+<div class="col"><div class="card"><h2>💚 跌幅榜 TOP20</h2><div id="losers-table" class="loading">加载中...</div></div></div>
+</div>
+<div class="card"><h2>📊 成交量排行 TOP20</h2><div id="volume-table" class="loading">加载中...</div></div>
+</div>
+
+<!-- 选股筛选 -->
+<div class="page" id="page-screener">
+<div class="card">
+<h2>🔍 筛选条件</h2>
+<div class="form-row">
+<label>板块</label>
+<select id="scr-board"><option value="">全部</option><option value="sh_main">沪市主板</option><option value="sz_main">深市主板</option><option value="chinext">创业板</option><option value="star">科创板</option></select>
+<label>PE范围</label><input id="scr-pe-min" placeholder="最小" style="width:80px"><span>~</span><input id="scr-pe-max" placeholder="最大" style="width:80px">
+<label>PB范围</label><input id="scr-pb-min" placeholder="最小" style="width:80px"><span>~</span><input id="scr-pb-max" placeholder="最大" style="width:80px">
+<button onclick="doScreen()">筛选</button>
+</div>
+</div>
+<div class="card"><h2>筛选结果</h2><div id="screener-result" class="loading">请设置条件后点击筛选</div></div>
+</div>
+
+<!-- K线图表 -->
+<div class="page" id="page-kline">
+<div class="card">
+<div class="form-row">
+<label>股票代码</label><input id="kl-code" placeholder="如 600519" style="width:120px">
+<label>周期</label>
+<select id="kl-period"><option value="daily">日K</option><option value="weekly">周K</option><option value="monthly">月K</option></select>
+<button onclick="loadKline()">查询</button>
+</div>
+<div class="tabs">
+<div class="tab active" data-ind="ma">MA均线</div>
+<div class="tab" data-ind="macd">MACD</div>
+<div class="tab" data-ind="kdj">KDJ</div>
+<div class="tab" data-ind="boll">布林带</div>
+</div>
+<div id="kline-chart" class="chart-box"></div>
+<div id="volume-chart" style="width:100%;height:150px;margin-top:-30px"></div>
+</div>
+</div>
+
+<!-- 策略回测 -->
+<div class="page" id="page-backtest">
+<div class="card">
+<h2>🧪 回测设置</h2>
+<div class="form-row">
+<label>股票代码</label><input id="bt-code" placeholder="如 000001" style="width:120px">
+<label>策略</label>
+<select id="bt-strategy"><option value="dual_ma">双均线交叉</option><option value="macd">MACD策略</option><option value="rsi">RSI超买超卖</option><option value="bbands">布林带突破</option></select>
+<label>起始日期</label><input id="bt-start" type="date">
+<label>结束日期</label><input id="bt-end" type="date">
+<button onclick="runBacktest()">开始回测</button>
+</div>
+</div>
+<div class="row" id="bt-stats" style="display:none"></div>
+<div class="card" id="bt-chart-card" style="display:none"><h2>📈 收益曲线</h2><div id="bt-chart" class="chart-sm"></div></div>
+</div>
+
+<!-- 自选股 -->
+<div class="page" id="page-watchlist">
+<div class="card">
+<div class="form-row">
+<label>添加股票</label><input id="wl-code" placeholder="股票代码" style="wid
